@@ -4,6 +4,7 @@ declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
             name: string;
+            fast_api_url: string;
             auth: Auth;
             sidebarOpen: boolean;
             [key: string]: unknown;

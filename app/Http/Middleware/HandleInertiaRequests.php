@@ -38,6 +38,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'fast_api_url' => config('services.fastapi.url'),
             'auth' => [
                 'user' => $request->user(),
             ],
