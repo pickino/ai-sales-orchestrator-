@@ -25,6 +25,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/bulk-update-category', [\App\Http\Controllers\LeadController::class, 'bulkUpdateCategory'])->name('leads.bulkUpdateCategory');
         Route::post('/destroy-category', [\App\Http\Controllers\LeadController::class, 'destroyCategory'])->name('leads.destroyCategory');
     });
+
+    Route::prefix('templates')->group(function () {
+        Route::get('/', [\App\Http\Controllers\TemplateController::class, 'index'])->name('templates.index');
+        Route::post('/', [\App\Http\Controllers\TemplateController::class, 'store'])->name('templates.store');
+        Route::patch('/{template}', [\App\Http\Controllers\TemplateController::class, 'update'])->name('templates.update');
+        Route::delete('/{template}', [\App\Http\Controllers\TemplateController::class, 'destroy'])->name('templates.destroy');
+    });
 });
 
 require __DIR__.'/settings.php';

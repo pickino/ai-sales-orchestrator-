@@ -2,18 +2,28 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Lead;
 use App\Models\EmailTemplate;
+use App\Models\Lead;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
-use Illuminate\Support\Facades\Storage;
 
 class LeadController extends Controller
 {
-    private function getFastApiUrl()
+    private function getFastApiUrl(): string
     {
-        return 'http://127.0.0.1:8001';
+        return config('services.fastapi.url', 'http://127.0.0.1:8001');
+    }
+
+    private function normalizeUrl(string $url): string
+    {
+        $url = trim($url);
+        if (! str_starts_with($url, 'http')) {
+            $url = 'https://'.$url;
+        }
+
+        // Remove trailing slash for consistency
+        return rtrim($url, '/');
     }
 
     public function index()
@@ -78,15 +88,19 @@ class LeadController extends Controller
         $request->validate([
             'urls' => 'required|string',
             'category' => 'nullable|string',
+            'source' => 'nullable|string',
         ]);
 
-        $lines = explode("\n", str_replace("\r", "", $request->input('urls')));
+        $lines = explode("\n", str_replace("\r", '', $request->input('urls')));
         $importedCount = 0;
         $category = $request->input('category') ?? 'Manual';
+        $source = $request->input('source') ?? 'categorized';
 
         foreach ($lines as $line) {
             $line = trim($line);
-            if (empty($line)) continue;
+            if (empty($line)) {
+                continue;
+            }
 
             if (str_contains($line, ',')) {
                 [$name, $url] = explode(',', $line, 2);
@@ -96,16 +110,15 @@ class LeadController extends Controller
                 $name = $domain ? ucfirst(explode('.', $domain)[0]) : $url;
             }
 
-            $url = trim($url);
+            $url = $this->normalizeUrl($url);
             $name = trim($name);
 
-            if (!str_starts_with($url, 'http')) {
-                $url = 'https://' . $url;
-            }
-
+            // We update source to the requested source (defaults to 'manual' for websites tab),
+            // but we preserve existing generation results (status, email, screenshot)
+            // if the lead already existed with a different source.
             Lead::updateOrCreate(
                 ['website_url' => $url],
-                ['company_name' => $name, 'category_list' => $category, 'source' => 'categorized']
+                ['company_name' => $name, 'category_list' => $category, 'source' => $source]
             );
             $importedCount++;
         }
@@ -119,29 +132,30 @@ class LeadController extends Controller
             'query' => 'required|string',
             'limit' => 'nullable|integer|max:100',
             'page_token' => 'nullable|string',
-            'clear' => 'nullable|boolean'
+            'clear' => 'nullable|boolean',
         ]);
 
         if ($request->boolean('clear')) {
             Lead::where('source', 'google_maps')->delete();
         }
 
-        $response = Http::timeout(60)->post($this->getFastApiUrl() . '/api/source-leads', [
+        $response = Http::timeout(60)->post($this->getFastApiUrl().'/api/source-leads', [
             'query' => $request->input('query'),
             'limit' => $request->input('limit', 20),
-            'page_token' => $request->input('page_token')
+            'page_token' => $request->input('page_token'),
         ]);
 
         if ($response->successful()) {
             $data = $response->json();
             $batchLeads = $data['leads'] ?? [];
             $importedCount = 0;
-            
+
             foreach ($batchLeads as $leadData) {
-                // We use updateOrCreate to ensure that even if it existed in a list, 
+                $url = $this->normalizeUrl($leadData['website_url']);
+                // We use updateOrCreate to ensure that even if it existed in a list,
                 // it gets marked as google_maps for the current search results view.
                 Lead::updateOrCreate(
-                    ['website_url' => $leadData['website_url']],
+                    ['website_url' => $url],
                     ['company_name' => $leadData['company_name'], 'source' => 'google_maps']
                 );
                 $importedCount++;
@@ -149,7 +163,7 @@ class LeadController extends Controller
 
             return response()->json([
                 'imported' => $importedCount,
-                'next_page_token' => $data['next_page_token'] ?? null
+                'next_page_token' => $data['next_page_token'] ?? null,
             ]);
         }
 
@@ -166,6 +180,7 @@ class LeadController extends Controller
             'generate_screenshot' => 'boolean',
             'generate_email' => 'boolean',
             'generate_linkedin' => 'boolean',
+            'brand_color' => 'nullable|string',
         ]);
 
         $category = $request->input('category_list') ?? 'General';
@@ -175,22 +190,25 @@ class LeadController extends Controller
         if ($request->boolean('generate_screenshot') || $request->boolean('generate_email')) {
             $templateId = $request->input('template_id') ?? EmailTemplate::first()?->id;
             $template = EmailTemplate::find($templateId);
-            
-            if (!$template) {
+
+            if (! $template) {
                 return response()->json(['status' => 'error', 'message' => 'No email templates found.'], 400);
             }
 
             $screenshotDir = storage_path('app/public/screenshots');
-            if (!file_exists($screenshotDir)) {
+            if (! file_exists($screenshotDir)) {
                 mkdir($screenshotDir, 0755, true);
             }
 
             try {
-                $response = Http::timeout(150)->post($this->getFastApiUrl() . '/api/generate-asset', [
+                $response = Http::timeout(150)->post($this->getFastApiUrl().'/api/generate-asset', [
                     'website_url' => $lead->website_url,
                     'company_name' => $lead->company_name,
                     'save_directory' => $screenshotDir,
                     'email_template' => $template->content,
+                    'template_type' => $template->type,
+                    'include_context' => $template->include_context,
+                    'brand_color' => $request->input('brand_color'),
                 ]);
 
                 if ($response->successful()) {
@@ -202,9 +220,14 @@ class LeadController extends Controller
                         $updateData['email_text'] = $data['email_text'];
                     }
                     $updateData['contact_page_url'] = $data['contact_url'] ?? $lead->website_url;
+                    $updateData['brand_color'] = $data['brand_color'] ?? null;
+                } else {
+                    $errorMessage = $response->json('detail') ?? 'FastAPI service failed.';
+
+                    return response()->json(['status' => 'error', 'message' => $errorMessage], 500);
                 }
             } catch (\Exception $e) {
-                // Log or handle error
+                return response()->json(['status' => 'error', 'message' => 'Connection to FastAPI failed: '.$e->getMessage()], 500);
             }
         }
 
@@ -216,37 +239,48 @@ class LeadController extends Controller
             if ($liTemplate) {
                 // For now, we reuse the same generate-asset endpoint or a similar prompt logic
                 // If the FastAPI doesn't have a specific LinkedIn endpoint, we can prompt for it
-                // using the existing assets. 
+                // using the existing assets.
                 // Since main.py only has generate-asset, we'll call it with the LinkedIn template.
                 try {
-                    $response = Http::timeout(150)->post($this->getFastApiUrl() . '/api/generate-asset', [
+                    $response = Http::timeout(150)->post($this->getFastApiUrl().'/api/generate-asset', [
                         'website_url' => $lead->website_url,
                         'company_name' => $lead->company_name,
                         'save_directory' => storage_path('app/public/screenshots'),
-                        'email_template' => $liTemplate->content . " (Format as a short LinkedIn message)",
+                        'email_template' => $liTemplate->content,
+                        'template_type' => $liTemplate->type,
+                        'include_context' => $liTemplate->include_context,
+                        'brand_color' => $request->input('brand_color'),
                     ]);
 
                     if ($response->successful()) {
                         $data = $response->json();
                         $updateData['linkedin_text'] = $data['email_text'];
+                    } else {
+                        $errorMessage = $response->json('detail') ?? 'FastAPI LinkedIn generation failed.';
+
+                        return response()->json(['status' => 'error', 'message' => $errorMessage], 500);
                     }
-                } catch (\Exception $e) {}
+                } catch (\Exception $e) {
+                    return response()->json(['status' => 'error', 'message' => 'Connection to FastAPI for LinkedIn failed: '.$e->getMessage()], 500);
+                }
             }
         }
 
-        $lead->update($updateData);
+        $lead->fill($updateData);
+        $lead->touch(); // Force an update to updated_at to bust the frontend screenshot cache
+
         return response()->json(['status' => 'success', 'lead' => $lead->fresh()]);
     }
 
     public function fillForm(Lead $lead)
     {
-        if (!$lead->contact_page_url || !$lead->email_text) {
+        if (! $lead->contact_page_url || ! $lead->email_text) {
             return redirect()->back()->withErrors(['message' => 'Missing contact URL or email text.']);
         }
 
         try {
             // We use a short timeout because FastAPI/Playwright pause() will block the response
-            Http::timeout(5)->post($this->getFastApiUrl() . '/api/fill-form', [
+            Http::timeout(5)->post($this->getFastApiUrl().'/api/fill-form', [
                 'contact_url' => $lead->contact_page_url,
                 'email_text' => $lead->email_text,
             ]);

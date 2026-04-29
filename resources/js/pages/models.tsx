@@ -12,12 +12,12 @@ const breadcrumbs: BreadcrumbItem[] = [
 ];
 
 const modelData = [
-    { name: 'Gemini 3.1 Pro', intelligence: 100, speed: 50, color: 'bg-blue-600' },
-    { name: 'Gemini 3.1 Flash Lite', intelligence: 75, speed: 100, color: 'bg-cyan-500' },
-    { name: 'Gemini 3 Pro', intelligence: 95, speed: 55, color: 'bg-indigo-600' },
-    { name: 'Gemini 3 Flash', intelligence: 80, speed: 98, color: 'bg-purple-500' },
-    { name: 'Gemini 2.5 Pro', intelligence: 85, speed: 60, color: 'bg-slate-600' },
-    { name: 'Gemini 2.5 Flash', intelligence: 70, speed: 95, color: 'bg-emerald-500' },
+    { name: 'Gemini 3.1 Pro', intelligence: 100, speed: 48, color: 'bg-blue-600' },
+    { name: 'Gemini 3.1 Flash', intelligence: 90, speed: 96, color: 'bg-purple-600' },
+    { name: 'Gemini 3.1 Flash-Lite', intelligence: 84, speed: 100, color: 'bg-cyan-500' },
+    { name: 'Gemini 3.0 Pro', intelligence: 92, speed: 55, color: 'bg-indigo-600' },
+    { name: 'Gemini 3.0 Flash', intelligence: 82, speed: 92, color: 'bg-emerald-500' },
+    { name: 'Gemini 2.5 Pro', intelligence: 78, speed: 65, color: 'bg-slate-600' },
 ];
 
 export default function Models() {
@@ -102,15 +102,23 @@ export default function Models() {
                                 <tr key={model.name} className="border-b border-sidebar-border last:border-0 hover:bg-muted/30 transition-colors">
                                     <td className="p-4 font-medium">{model.name}</td>
                                     <td className="p-4 text-center">
-                                        <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${model.name.includes('Pro') ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' : 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300'}`}>
-                                            {model.name.includes('Pro') ? 'Pro' : model.name.includes('Flash') ? 'Flash' : 'Lite'}
+                                        <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${
+                                            model.name.includes('Pro') 
+                                                ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300' 
+                                                : model.name.includes('Lite')
+                                                ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-300'
+                                                : 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300'
+                                        }`}>
+                                            {model.name.includes('Pro') ? 'Pro' : model.name.includes('Lite') ? 'Lite' : 'Flash'}
                                         </span>
                                     </td>
                                     <td className="p-4 text-center">{model.intelligence}</td>
                                     <td className="p-4 text-center">{model.speed}</td>
                                     <td className="p-4 text-sm text-muted-foreground">
                                         {model.name.includes('Pro') 
-                                            ? 'Complex reasoning, coding, and deep analysis.' 
+                                            ? 'Complex reasoning, coding, and agentic workflows.' 
+                                            : model.name.includes('Lite')
+                                            ? 'High-volume efficiency and low-latency classification.'
                                             : 'Real-time applications, chat, and high-throughput tasks.'}
                                     </td>
                                 </tr>

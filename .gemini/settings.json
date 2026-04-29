@@ -1,6 +1,7 @@
 {
     "model": {
-        "name": "gemini-3.1-flash-lite-preview"
+        "name": "gemini-3.1-pro-preview",
+        "thinkingLevel": "medium"
     },
     "context": {
         "includeDirectories": [

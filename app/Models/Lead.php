@@ -16,6 +16,7 @@ class Lead extends Model
         'email_text',
         'linkedin_text',
         'screenshot_filename',
+        'brand_color',
         'status',
         'source',
         'category_list',

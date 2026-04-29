@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { BookOpen, FolderGit2, LayoutGrid, Sparkles } from 'lucide-react';
+import { BookOpen, FolderGit2, LayoutGrid, Sparkles, FileText } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -26,6 +26,11 @@ const mainNavItems: NavItem[] = [
         title: 'Guerrilla Outreach',
         href: '/leads',
         icon: Sparkles,
+    },
+    {
+        title: 'AI Prompts',
+        href: '/templates',
+        icon: FileText,
     },
     {
         title: 'AI Models',

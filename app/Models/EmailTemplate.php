@@ -10,5 +10,5 @@ class EmailTemplate extends Model
     /** @use HasFactory<\Database\Factories\EmailTemplateFactory> */
     use HasFactory;
 
-    protected $fillable = ['name', 'content'];
+    protected $fillable = ['name', 'type', 'content', 'include_context'];
 }
